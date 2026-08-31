@@ -1,0 +1,46 @@
+# Terraform
+terraform/.terraform/
+terraform/*.tfstate
+terraform/*.tfstate.backup
+terraform/.terraform.tfstate.lock.info
+terraform/*.tfvars
+!terraform/*.tfvars.example
+terraform/*.out
+terraform/tfplan*
+
+# AWS
+.aws/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Spark
+spark_jobs/spark-warehouse/
+spark_jobs/derby.log
+spark_jobs/metastore_db/
+**/checkpoints/
+
+# Data / local dev output
+data/
+*.parquet
+*.delta
+**/run_summary.json
+
+# Windows-only Spark local filesystem support (fetched by anyone on Windows,
+# not distributed with this repo -- see README)
+.hadoop-winutils/
+
+# Docker
+docker-compose.override.yml
+
+# Env
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
