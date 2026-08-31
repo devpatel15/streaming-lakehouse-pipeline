@@ -1,0 +1,70 @@
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.7
+    container_name: streaming-lakehouse-redpanda
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=768M
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr=internal://0.0.0.0:8082,external://0.0.0.0:18082
+      - --advertise-pandaproxy-addr=internal://redpanda:8082,external://localhost:18082
+      - --schema-registry-addr=internal://0.0.0.0:8081,external://0.0.0.0:18081
+    ports:
+      - "19092:19092" # Kafka API (external clients, e.g. the producer/Spark job on the host)
+      - "18081:18081" # Schema registry
+      - "18082:18082" # HTTP proxy
+      - "9644:9644"   # Admin API / health
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redpanda-console:
+    image: docker.redpanda.com/redpandadata/console:v2.7.2
+    container_name: streaming-lakehouse-console
+    entrypoint: /bin/sh
+    command: -c "echo \"$$CONSOLE_CONFIG_FILE\" > /tmp/config.yml && /app/console"
+    environment:
+      CONFIG_FILEPATH: /tmp/config.yml
+      CONSOLE_CONFIG_FILE: |
+        kafka:
+          brokers: ["redpanda:9092"]
+    ports:
+      - "8085:8080" # Web UI for browsing topics/messages
+    depends_on:
+      - redpanda
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: streaming-lakehouse-grafana
+    environment:
+      # Athena plugin isn't bundled with core Grafana; installed at startup.
+      GF_INSTALL_PLUGINS: grafana-athena-datasource
+      # Local demo instance behind localhost only -- anonymous viewer access
+      # is fine here and avoids needing to remember an admin/admin login.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      # Selects which named profile the mounted credentials file below is
+      # read as; the actual keys never pass through this compose file.
+      AWS_PROFILE: streaming-lakehouse-dev
+      AWS_REGION: us-east-2
+    volumes:
+      - ${USERPROFILE}/.aws:/usr/share/grafana/.aws:ro
+      - ./dashboards/grafana_provisioning:/etc/grafana/provisioning
+    ports:
+      - "3001:3000" # host 3000 is already taken by batch-elt-pipeline's Metabase
+    depends_on:
+      - redpanda
+
+volumes:
+  redpanda-data:
