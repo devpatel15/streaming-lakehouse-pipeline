@@ -1,0 +1,60 @@
+name: CD
+
+# Provisions/updates AWS infra via Terraform, then packages the PySpark job
+# and uploads it to S3 for later submission (locally, or to EMR Serverless).
+#
+# Required repository secrets:
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY - an IAM identity able to run
+#     the Terraform plan in terraform/main.tf (S3, Glue, IAM, Budgets,
+#     Athena workgroup). The bootstrap admin user used during local
+#     development works but is broader than this workflow strictly needs;
+#     a scoped-down "ci-deploy" policy would be the least-privilege
+#     follow-up before using this against a real team environment.
+#   BUDGET_ALERT_EMAIL - email address for the Terraform-managed AWS Budget
+#     alert (same purpose as terraform/terraform.tfvars locally).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-2
+
+      - name: Terraform apply
+        working-directory: terraform
+        env:
+          TF_VAR_budget_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+          # Empty profile falls through to the env-var credentials configured
+          # above -- there's no local named profile on a GitHub runner.
+          TF_VAR_aws_profile: ""
+        run: |
+          terraform init -input=false
+          terraform apply -auto-approve -input=false
+
+      - name: Package Spark job
+        run: |
+          cd spark_jobs
+          zip -r ../streaming_job.zip schemas.py streaming_job.py time_travel_demo.py
+
+      - name: Upload packaged job to S3
+        working-directory: terraform
+        run: |
+          BUCKET=$(terraform output -raw bucket_name)
+          aws s3 cp ../streaming_job.zip "s3://${BUCKET}/jobs/streaming_job.zip"
