@@ -1,0 +1,69 @@
+{
+  "title": "Streaming Lakehouse - Clickstream",
+  "uid": "clickstream-lakehouse",
+  "timezone": "utc",
+  "editable": true,
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Events per minute by type",
+      "type": "timeseries",
+      "gridPos": { "h": 9, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "grafana-athena-datasource", "uid": "athena-lakehouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "timeseries",
+          "rawSQL": "SELECT window_start AS \"time\", event_type, event_count FROM events_by_window WHERE $__timeFilter(window_start) ORDER BY window_start",
+          "table": "events_by_window",
+          "database": "streaming_lakehouse",
+          "connectionArgs": { "catalog": "AwsDataCatalog", "database": "streaming_lakehouse" }
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 2,
+      "title": "Purchase conversion rate (page_view -> purchase)",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 9 },
+      "datasource": { "type": "grafana-athena-datasource", "uid": "athena-lakehouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSQL": "SELECT 100.0 * SUM(CASE WHEN event_type = 'purchase' THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END), 0) AS conversion_rate_pct FROM raw_events WHERE $__timeFilter(event_time)",
+          "table": "raw_events",
+          "database": "streaming_lakehouse",
+          "connectionArgs": { "catalog": "AwsDataCatalog", "database": "streaming_lakehouse" }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "decimals": 2 },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Top products purchased (last hour)",
+      "type": "table",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 9 },
+      "datasource": { "type": "grafana-athena-datasource", "uid": "athena-lakehouse" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSQL": "SELECT product_id, category, COUNT(*) AS purchase_count, ROUND(SUM(price * quantity), 2) AS revenue FROM raw_events WHERE event_type = 'purchase' AND event_time >= current_timestamp - interval '1' hour GROUP BY product_id, category ORDER BY purchase_count DESC LIMIT 10",
+          "table": "raw_events",
+          "database": "streaming_lakehouse",
+          "connectionArgs": { "catalog": "AwsDataCatalog", "database": "streaming_lakehouse" }
+        }
+      ],
+      "fieldConfig": { "defaults": {}, "overrides": [] }
+    }
+  ],
+  "schemaVersion": 39,
+  "version": 1
+}

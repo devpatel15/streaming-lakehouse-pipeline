@@ -1,0 +1,15 @@
+apiVersion: 1
+
+datasources:
+  - name: Athena
+    uid: athena-lakehouse
+    type: grafana-athena-datasource
+    access: proxy
+    isDefault: true
+    jsonData:
+      authType: credentials
+      profile: streaming-lakehouse-dev
+      defaultRegion: us-east-2
+      catalog: AwsDataCatalog
+      database: streaming_lakehouse
+      workgroup: streaming-lakehouse-workgroup
